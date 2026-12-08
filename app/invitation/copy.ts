@@ -125,6 +125,20 @@ export type Copy = {
     copyFailed: string;
     sheetTitle: string;
     text: (name: string) => string;
+    /** card image */
+    shareCard: string;
+    downloadCard: string;
+    preparing: string;
+    cardSaved: string;
+    previewAlt: string;
+  };
+
+  /** Text drawn on the shareable JPG card */
+  card: {
+    kicker: string;
+    invite: string;
+    open: string;
+    fileName: string;
   };
 };
 
@@ -279,10 +293,22 @@ export const en: Copy = {
     copied: "Link copied!",
     copyFailed: "Couldn’t copy — select the link above instead.",
     sheetTitle: "Nikah Invitation",
+    shareCard: "Share card",
+    downloadCard: "Download card",
+    preparing: "Preparing card…",
+    cardSaved: "Card saved — attach it in the WhatsApp chat that just opened.",
+    previewAlt: "Invitation card preview",
     text: (name) => {
       const hello = name ? `Assalamu Alaikum ${name}! ` : "Assalamu Alaikum! ";
       return `${hello}You are cordially invited to the Nikah of ${EN_GROOM} with ${EN_BRIDE} — Monday, 15th March 2027, Insha Allah. Open your invitation:`;
     },
+  },
+
+  card: {
+    kicker: "A special invitation for",
+    invite: "With the blessings of Almighty Allah, we cordially invite you to the Nikah ceremony of",
+    open: "Open your invitation",
+    fileName: "nikah-invitation",
   },
 };
 
@@ -438,10 +464,22 @@ export const hi: Copy = {
     copied: "लिंक कॉपी हो गया!",
     copyFailed: "कॉपी नहीं हो सका — ऊपर दिया लिंक चुनें।",
     sheetTitle: "निकाह निमंत्रण",
+    shareCard: "कार्ड शेयर करें",
+    downloadCard: "कार्ड डाउनलोड करें",
+    preparing: "कार्ड तैयार हो रहा है…",
+    cardSaved: "कार्ड सेव हो गया — अभी खुली WhatsApp चैट में इसे अटैच करें।",
+    previewAlt: "निमंत्रण कार्ड की झलक",
     text: (name) => {
       const hello = name ? `अस्सलामु अलैकुम ${name}! ` : "अस्सलामु अलैकुम! ";
       return `${hello}आपको ${HI_GROOM} और ${HI_BRIDE} के निकाह में सादर आमंत्रित किया जाता है — सोमवार, 15 मार्च 2027, इंशा अल्लाह। अपना निमंत्रण खोलें:`;
     },
+  },
+
+  card: {
+    kicker: "सप्रेम आमंत्रण",
+    invite: "अल्लाह तआला की रहमत और बरकत से, हम आपको सादर आमंत्रित करते हैं — इस मुबारक निकाह समारोह में",
+    open: "अपना निमंत्रण खोलें",
+    fileName: "nikah-nimantran",
   },
 };
 

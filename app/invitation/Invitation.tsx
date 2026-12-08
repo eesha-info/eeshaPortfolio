@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { COPY, en, type Copy, type EventCopy, type Lang } from "./copy";
 import { toDevanagari } from "./translit";
+import { canvasToJpeg, renderCard } from "./card";
 
 const CopyCtx = createContext<Copy>(en);
 const useT = () => useContext(CopyCtx);
@@ -918,10 +919,96 @@ function SharePanel() {
   const linkName = (isHi ? hiName : name).trim();
   const link = inviteLink(base, linkName);
   const text = t.share.text(linkName);
+  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${text}\n${link}`)}`;
+  const events = useEvents();
+  const cardGuest = linkName || t.defaultGuest;
+  const cardKey = `${t.lang}|${cardGuest}|${link}`;
 
-  const flash = (msg: string) => {
+  /** Pre-rendered card for the current name, so sharing can happen inside the tap. */
+  const cardRef = useRef<{ key: string; blob: Blob } | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const buildCard = async () => {
+    const root = document.querySelector(".inv-root") ?? document.body;
+    const canvas = await renderCard(root, { t, guest: cardGuest, link, events });
+    return canvasToJpeg(canvas);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const id = window.setTimeout(async () => {
+      try {
+        const blob = await buildCard();
+        if (cancelled) return;
+        cardRef.current = { key: cardKey, blob };
+        const url = URL.createObjectURL(blob);
+        setPreview((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return url;
+        });
+      } catch {
+        /* preview is best-effort */
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(id);
+    };
+    // buildCard reads only values already captured in cardKey / events
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardKey]);
+
+  const flash = (msg: string, ms = 2500) => {
     setStatus(msg);
-    window.setTimeout(() => setStatus(""), 2500);
+    window.setTimeout(() => setStatus(""), ms);
+  };
+
+  const cardFile = async () => {
+    const ready = cardRef.current?.key === cardKey ? cardRef.current.blob : await buildCard();
+    const slug = (linkName || "guest").replace(/\s+/g, "-").slice(0, 30);
+    return new File([ready], `${t.card.fileName}-${slug}.jpg`, { type: "image/jpeg" });
+  };
+
+  const download = (file: File) => {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  /** Phones: share the JPG + message + link straight to WhatsApp via the share sheet.
+   *  Elsewhere: save the JPG and open WhatsApp with the message to attach it to. */
+  const shareCard = async () => {
+    setBusy(true);
+    try {
+      const file = await cardFile();
+      const data = { files: [file], title: t.share.sheetTitle, text: `${text}\n${link}` };
+      if (navigator.canShare?.(data)) {
+        try {
+          await navigator.share(data);
+          return;
+        } catch (err) {
+          if ((err as DOMException)?.name === "AbortError") return; // user closed the sheet
+        }
+      }
+      download(file);
+      window.open(whatsapp, "_blank", "noopener");
+      flash(t.share.cardSaved, 6000);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const downloadCard = async () => {
+    setBusy(true);
+    try {
+      download(await cardFile());
+    } finally {
+      setBusy(false);
+    }
   };
 
   const copy = async () => {
@@ -933,16 +1020,7 @@ function SharePanel() {
     }
   };
 
-  const share = async () => {
-    if (!navigator.share) return copy();
-    try {
-      await navigator.share({ title: t.share.sheetTitle, text, url: link });
-    } catch {
-      /* share sheet dismissed */
-    }
-  };
 
-  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${text}\n${link}`)}`;
 
   return (
     <div className="inv-share" data-reveal>
@@ -984,16 +1062,25 @@ function SharePanel() {
         </label>
       )}
 
+      <div className="inv-share-card">
+        {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview} alt={t.share.previewAlt} width={1080} height={1350} />
+        ) : (
+          <span className="inv-share-card-wait">{t.share.preparing}</span>
+        )}
+      </div>
+
       <p className="inv-share-link" title={link}>
         <span>{readableLink(link)}</span>
       </p>
 
       <div className="inv-share-actions">
-        <button type="button" className="inv-btn inv-btn-gold" onClick={share}>
+        <button type="button" className="inv-btn inv-btn-gold inv-share-main" onClick={shareCard} disabled={busy}>
           <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
             <path fill="currentColor" d="M14 5l7 7-7 7v-4c-6 0-9 2-11 6 1-6 4-11 11-12V5z" />
           </svg>
-          {t.share.share}
+          {busy ? t.share.preparing : t.share.shareCard}
         </button>
         <a className="inv-btn inv-btn-ghost" href={whatsapp} target="_blank" rel="noopener noreferrer">
           <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
@@ -1012,6 +1099,12 @@ function SharePanel() {
             />
           </svg>
           {t.share.copy}
+        </button>
+        <button type="button" className="inv-btn inv-btn-ghost" onClick={downloadCard} disabled={busy}>
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+            <path fill="currentColor" d="M11 3h2v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6V3zM5 19h14v2H5v-2z" />
+          </svg>
+          {t.share.downloadCard}
         </button>
       </div>
       <p className="inv-share-msg" aria-live="polite">
