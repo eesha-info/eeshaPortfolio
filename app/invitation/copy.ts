@@ -307,7 +307,7 @@ export const en: Copy = {
   card: {
     kicker: "A special invitation for",
     invite: "With the blessings of Almighty Allah, we cordially invite you to the Nikah ceremony of",
-    open: "Open your invitation",
+    open: "Open your invitation for more details",
     fileName: "nikah-invitation",
   },
 };
@@ -478,7 +478,7 @@ export const hi: Copy = {
   card: {
     kicker: "सप्रेम आमंत्रण",
     invite: "अल्लाह तआला की रहमत और बरकत से, हम आपको सादर आमंत्रित करते हैं — इस मुबारक निकाह समारोह में",
-    open: "अपना निमंत्रण खोलें",
+    open: "अधिक जानकारी के लिए अपना निमंत्रण खोलें",
     fileName: "nikah-nimantran",
   },
 };
