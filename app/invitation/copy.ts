@@ -259,7 +259,7 @@ export const en: Copy = {
     edit: "Edit reply",
     message: ({ name, yes, count, note }) =>
       [
-        "Assalamu Alaikum! 🌙",
+        "Hello! 💐",
         `RSVP — Nikah of ${EN_GROOM} & ${EN_BRIDE}`,
         "",
         `Name: ${name}`,
@@ -269,7 +269,7 @@ export const en: Copy = {
       ].join("\n"),
     contactLabel: "For any queries, reach us at",
     call: "Call",
-    contactMessage: `Assalamu Alaikum! Regarding the Nikah of ${EN_GROOM} & ${EN_BRIDE} —`,
+    contactMessage: `Hello! Regarding the Nikah of ${EN_GROOM} & ${EN_BRIDE} —`,
   },
 
   dua: {
@@ -299,7 +299,7 @@ export const en: Copy = {
     cardSaved: "Card saved — attach it in the WhatsApp chat that just opened.",
     previewAlt: "Invitation card preview",
     text: (name) => {
-      const hello = name ? `Assalamu Alaikum ${name}! ` : "Assalamu Alaikum! ";
+      const hello = name ? `Dear ${name}, ` : "Hello! ";
       return `${hello}You are cordially invited to the Nikah of ${EN_GROOM} with ${EN_BRIDE} — Monday, 15th March 2027, Insha Allah. Open your invitation:`;
     },
   },
@@ -429,7 +429,7 @@ export const hi: Copy = {
     edit: "जवाब बदलें",
     message: ({ name, yes, count, note }) =>
       [
-        "अस्सलामु अलैकुम! 🌙",
+        "नमस्ते! 💐",
         `जवाब — ${HI_GROOM} और ${HI_BRIDE} का निकाह`,
         "",
         `नाम: ${name}`,
@@ -439,7 +439,7 @@ export const hi: Copy = {
       ].join("\n"),
     contactLabel: "किसी भी जानकारी के लिए संपर्क करें",
     call: "कॉल करें",
-    contactMessage: `अस्सलामु अलैकुम! ${HI_GROOM} और ${HI_BRIDE} के निकाह के बारे में —`,
+    contactMessage: `नमस्ते! ${HI_GROOM} और ${HI_BRIDE} के निकाह के बारे में —`,
   },
 
   dua: {
@@ -470,7 +470,7 @@ export const hi: Copy = {
     cardSaved: "कार्ड सेव हो गया — अभी खुली WhatsApp चैट में इसे अटैच करें।",
     previewAlt: "निमंत्रण कार्ड की झलक",
     text: (name) => {
-      const hello = name ? `अस्सलामु अलैकुम ${name}! ` : "अस्सलामु अलैकुम! ";
+      const hello = name ? `प्रिय ${name}, ` : "नमस्ते! ";
       return `${hello}आपको ${HI_GROOM} और ${HI_BRIDE} के निकाह में सादर आमंत्रित किया जाता है — सोमवार, 15 मार्च 2027, इंशा अल्लाह। अपना निमंत्रण खोलें:`;
     },
   },
