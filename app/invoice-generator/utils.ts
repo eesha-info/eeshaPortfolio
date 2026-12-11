@@ -597,6 +597,18 @@ export function isValidPan(p: string): boolean {
   return /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(p.trim().toUpperCase());
 }
 
+/** Taxable value and GST for an amount. Inclusive: the amount is what the
+    customer pays, so ₹2,500 at 5% → taxable 2,380.95 + GST 119.05.
+    Exclusive: GST is added on top. Tax is taken as the remainder so the
+    line always adds back to exactly the amount typed. */
+function splitTax(amount: number, gstRate: number, inclusive: boolean) {
+  if (!inclusive) {
+    return { taxable: amount, tax: r2((amount * gstRate) / 100) };
+  }
+  const taxable = r2(amount / (1 + gstRate / 100));
+  return { taxable, tax: r2(amount - taxable) };
+}
+
 /* ─── Core GST computation ─── */
 export function computeTotals(inv: InvoiceState): Totals {
   /* ── CGST + SGST or IGST? ──
@@ -644,6 +656,8 @@ export function computeTotals(inv: InvoiceState): Totals {
         ? false
         : autoIntra;
 
+  const inclusive = Boolean(inv.taxInclusive);
+
   const prepared = inv.items.map((item: LineItem) => {
     const qty = Number(item.qty) || 0;
     const rate = Number(item.rate) || 0;
@@ -668,9 +682,9 @@ export function computeTotals(inv: InvoiceState): Totals {
   const itemRows = prepared.map((p, idx) => {
     const share =
       netSubtotal > 0 ? (globalDiscountAmount * p.net) / netSubtotal : 0;
-    const taxable = r2(Math.max(0, p.net - share));
+    const amount = r2(Math.max(0, p.net - share));
     const gstRate = Number(p.item.gstRate) || 0;
-    const tax = r2((taxable * gstRate) / 100);
+    const { taxable, tax } = splitTax(amount, gstRate, inclusive);
     const cgst = isIntraState ? r2(tax / 2) : 0;
     const sgst = isIntraState ? r2(tax - cgst) : 0;
     const igst = isIntraState ? 0 : tax;
@@ -693,9 +707,8 @@ export function computeTotals(inv: InvoiceState): Totals {
   const chargeRows = inv.charges
     .filter((c: ExtraCharge) => (Number(c.amount) || 0) !== 0)
     .map((c, idx) => {
-      const taxable = r2(Number(c.amount) || 0);
       const gstRate = Number(c.gstRate) || 0;
-      const tax = r2((taxable * gstRate) / 100);
+      const { taxable, tax } = splitTax(r2(Number(c.amount) || 0), gstRate, inclusive);
       const cgst = isIntraState ? r2(tax / 2) : 0;
       const sgst = isIntraState ? r2(tax - cgst) : 0;
       const igst = isIntraState ? 0 : tax;
@@ -722,7 +735,9 @@ export function computeTotals(inv: InvoiceState): Totals {
   const totalSgst = sum((r) => r.sgst);
   const totalIgst = sum((r) => r.igst);
   const totalTax = r2(totalCgst + totalSgst + totalIgst);
-  const chargesTotal = r2(chargeRows.reduce((s, c) => s + c.taxable, 0));
+  const chargesTotal = r2(
+    chargeRows.reduce((s, c) => s + (inclusive ? c.total : c.taxable), 0),
+  );
   const beforeRound = r2(totalTaxable + totalTax);
   const rounded = Math.round(beforeRound);
   const roundOff = inv.applyRoundOff ? r2(rounded - beforeRound) : 0;
@@ -774,6 +789,7 @@ export function computeTotals(inv: InvoiceState): Totals {
     grandTotal,
     totalQty: prepared.reduce((s, p) => s + p.qty, 0),
     isIntraState,
+    taxInclusive: inclusive,
     taxNote:
       inv.taxMode === "auto"
         ? taxNote
@@ -922,6 +938,7 @@ export function defaultInvoice(): InvoiceState {
     globalDiscountType: "amount",
     globalDiscountValue: 0,
     applyRoundOff: true,
+    taxInclusive: false,
     bank: {
       mode: "Bank Transfer (NEFT / RTGS / IMPS)",
       customMode: "",
@@ -944,4 +961,167 @@ export function defaultInvoice(): InvoiceState {
     signatoryName: "",
     currencySymbol: "₹",
   };
+}
+
+/* ─── Service presets ───
+   Picking a service fills its description, SAC code, price and GST rate,
+   so the tax always follows the service rather than being typed by hand.
+
+   GST: since 22 Sep 2025 (56th GST Council, Notification 15/2025-CT(Rate)),
+   beauty and physical well-being services — spas, massage, salons, barbers,
+   health clubs, fitness centres, yoga — are taxed at 5% WITHOUT input tax
+   credit (2.5% CGST + 2.5% SGST within the state). Earlier it was 18%.
+   SAC 999721 hairdressing/barber · 999722 cosmetic treatment, manicure,
+   pedicure · 999723 physical well-being (spa, massage, health club) ·
+   999729 other beauty treatment. Prices are starting points — edit freely. */
+export type ServicePreset = {
+  name: string;
+  category: string;
+  sac: string;
+  rate: number;
+  gstRate: number;
+  uom: string;
+};
+
+const SPA_GST = 5;
+
+export const SPA_SERVICES: ServicePreset[] = [
+  // Massage & body therapies — physical well-being
+  { category: "Massage", name: "Deep Tissue Massage (1 hour)", sac: "999723", rate: 2500, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Massage", name: "Swedish Massage (1 hour)", sac: "999723", rate: 2200, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Massage", name: "Balinese Massage (1 hour)", sac: "999723", rate: 2500, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Massage", name: "Thai Massage (1 hour)", sac: "999723", rate: 2500, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Massage", name: "Aromatherapy Massage (1 hour)", sac: "999723", rate: 2800, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Massage", name: "Hot Stone Massage (1.5 hours)", sac: "999723", rate: 3200, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Massage", name: "Four Hand Massage (1 hour)", sac: "999723", rate: 4500, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Massage", name: "Foot Reflexology (30 mins)", sac: "999723", rate: 1200, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Massage", name: "Head, Neck & Shoulder Massage (30 mins)", sac: "999723", rate: 1000, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Body", name: "Body Scrub (45 mins)", sac: "999723", rate: 2000, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Body", name: "Body Wrap (1 hour)", sac: "999723", rate: 2500, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Body", name: "Steam / Sauna (30 mins)", sac: "999723", rate: 800, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Body", name: "Couple Spa Package (1.5 hours)", sac: "999723", rate: 6000, gstRate: SPA_GST, uom: "NOS" },
+  // Cosmetic treatment
+  { category: "Beauty", name: "Facial (1 hour)", sac: "999722", rate: 1500, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Beauty", name: "Manicure (45 mins)", sac: "999722", rate: 800, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Beauty", name: "Pedicure (45 mins)", sac: "999722", rate: 1000, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Beauty", name: "Waxing", sac: "999729", rate: 600, gstRate: SPA_GST, uom: "NOS" },
+  // Hair
+  { category: "Hair", name: "Haircut", sac: "999721", rate: 500, gstRate: SPA_GST, uom: "NOS" },
+  { category: "Hair", name: "Hair Spa (1 hour)", sac: "999721", rate: 1500, gstRate: SPA_GST, uom: "NOS" },
+];
+
+export type InvoicePresetKey = "spa";
+
+export const PRESET_SERVICES: Record<InvoicePresetKey, ServicePreset[]> = {
+  spa: SPA_SERVICES,
+};
+
+/** Invoice-number prefix per preset; the number continues from the last one
+    printed in this browser (WL/2026/03375 after WL/2026/03374). */
+export const PRESET_NUMBERING: Record<InvoicePresetKey, { prefix: string; startAfter: number }> = {
+  spa: { prefix: "WL", startAfter: 3374 },
+};
+
+export function findService(
+  services: ServicePreset[],
+  name: string,
+): ServicePreset | undefined {
+  const n = name.trim().toLowerCase();
+  return n ? services.find((s) => s.name.toLowerCase() === n) : undefined;
+}
+
+export function itemFromService(s: ServicePreset): Omit<LineItem, "id"> {
+  return {
+    description: s.name,
+    hsn: s.sac,
+    qty: 1,
+    uom: s.uom,
+    rate: s.rate,
+    discountValue: 0,
+    discountType: "percent",
+    gstRate: s.gstRate,
+  };
+}
+
+/** THE 2020 WELLNESS SPA — every field prefilled; only the guest changes. */
+export function spaInvoice(): InvoiceState {
+  const base = defaultInvoice();
+  return {
+    ...base,
+    // Same layout as the spa's own invoices (e.g. WL/2026/03374): no
+    // HSN/Qty/UOM columns, no ship-to, place of supply, SAC summary or
+    // signature block.
+    labels: {
+      ...base.labels,
+      colDescription: "Description of Services",
+    },
+    show: {
+      ...base.show,
+      buyerGstin: false,
+      metaDueDate: false,
+      metaPo: false,
+      metaPlaceOfSupply: false,
+      shipTo: false,
+      transportRow: false,
+      colHsn: false,
+      colQty: false,
+      colUom: false,
+      taxSummary: false,
+      signature: false,
+      notes: false,
+      eInvoice: false,
+    },
+    taxMode: "auto",
+    seller: {
+      name: "THE 2020 WELLNESS SPA",
+      address:
+        "2nd Floor, Cyber Residency, above Indian Bank, Indira Nagar, Gachibowli",
+      city: "Hyderabad",
+      pincode: "500032",
+      state: "Telangana",
+      gstin: "36AAACH7409R1Z2",
+      pan: "",
+      phone: "9463258394",
+      email: "thewellnessspa2020@gmail.com",
+    },
+    // Walk-in guests are local and unregistered: only the name and city
+    // print (no GSTIN line). The supply is fixed to Telangana below, so CGST + SGST apply.
+    buyer: {
+      ...base.buyer,
+      name: "Guddu Kumar",
+      address: "Room 101 First Floor,\nMirras Residency, Neelima Green",
+      city: "Hyderabad",
+      pincode: "500049",
+      state: "Telangana",
+      phone: "9709884128",
+      email: "gkguddu28@gmail.com",
+    },
+    meta: {
+      ...base.meta,
+      placeOfSupply: "Telangana",
+      paymentStatus: "Paid",
+    },
+    items: [{ id: uid(), ...itemFromService(SPA_SERVICES[0]) }],
+    // Menu prices are what the guest pays; GST is inside them.
+    taxInclusive: true,
+    terms: [
+      "1. All prices are inclusive of GST.",
+      "2. Services once availed are non-refundable and non-transferable.",
+      "3. Packages and memberships are valid only within their stated validity period.",
+      "4. Please inform your therapist of any medical condition, allergy or pregnancy before the treatment.",
+      "5. The spa is not responsible for the loss of personal belongings.",
+      "6. Subject to Hyderabad jurisdiction.",
+    ].join("\n"),
+    declaration:
+      "We declare that this invoice shows the actual price of the services provided and that all particulars are true and correct.",
+    bank: {
+      ...base.bank,
+      mode: "Cash",
+      includeAccount: false,
+    },
+  };
+}
+
+export function presetInvoice(preset?: InvoicePresetKey): InvoiceState {
+  return preset === "spa" ? spaInvoice() : defaultInvoice();
 }

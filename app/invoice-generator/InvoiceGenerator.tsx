@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import InvoicePreview from "./InvoicePreview";
+import NumberInput from "./NumberInput";
 import type {
   DiscountType,
   EditableTextField,
@@ -26,7 +27,11 @@ import {
   UOM_LIST,
   VISIBILITY_GROUPS,
   computeTotals,
-  defaultInvoice,
+  PRESET_NUMBERING,
+  PRESET_SERVICES,
+  findService,
+  itemFromService,
+  presetInvoice,
   mergeSavedProfile,
   fmt,
   referenceLabel,
@@ -39,6 +44,7 @@ import {
   todayISO,
   uid,
 } from "./utils";
+import type { InvoicePresetKey } from "./utils";
 import "./invoice.css";
 
 const STORAGE_KEY = "mdeesha.invoice-generator.v1";
@@ -58,8 +64,14 @@ type SectionKey =
   | "labels"
   | "visibility";
 
-export default function InvoiceGenerator() {
-  const [inv, setInv] = useState<InvoiceState>(defaultInvoice);
+export default function InvoiceGenerator({
+  preset,
+}: { preset?: InvoicePresetKey } = {}) {
+  const storageKey = preset ? `${STORAGE_KEY}.${preset}` : STORAGE_KEY;
+  const services = preset ? PRESET_SERVICES[preset] : [];
+  const numbering = preset ? PRESET_NUMBERING[preset] : undefined;
+  const seqKey = `${storageKey}.lastSeq`;
+  const [inv, setInv] = useState<InvoiceState>(() => presetInvoice(preset));
   const [open, setOpen] = useState<Record<SectionKey, boolean>>({
     seller: true,
     buyer: true,
@@ -80,7 +92,7 @@ export default function InvoiceGenerator() {
   /* ── Restore saved profile (client only, after mount) ── */
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(storageKey);
       if (raw) {
         const saved = JSON.parse(raw) as Partial<InvoiceState>;
         // mergeSavedProfile fills in anything an older save is missing.
@@ -89,8 +101,31 @@ export default function InvoiceGenerator() {
     } catch {
       /* storage unavailable — carry on with defaults */
     }
+    if (numbering) {
+      const number = nextInvoiceNumber();
+      setInv((prev) =>
+        prev.meta.number ? prev : { ...prev, meta: { ...prev.meta, number } },
+      );
+    }
     setRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /* ── Sequential invoice numbers: PREFIX/YYYY/NNNNN ── */
+  function lastSeq(): number {
+    if (!numbering) return 0;
+    try {
+      const v = Number(window.localStorage.getItem(seqKey));
+      return Number.isFinite(v) && v > 0 ? v : numbering.startAfter;
+    } catch {
+      return numbering.startAfter;
+    }
+  }
+  function nextInvoiceNumber(): string {
+    if (!numbering) return "";
+    const year = new Date().getFullYear();
+    return `${numbering.prefix}/${year}/${String(lastSeq() + 1).padStart(5, "0")}`;
+  }
 
   const flash = useCallback((msg: string, error = false) => {
     setToast({ msg, error });
@@ -110,6 +145,17 @@ export default function InvoiceGenerator() {
         ? `-${inv.buyer.name.replace(/[\\/:*?"<>|]/g, "-").slice(0, 40)}`
         : "";
       document.title = `Tax-Invoice-${n}${who}`;
+      // Remember the printed number so the next invoice continues from it.
+      if (numbering) {
+        const m = inv.meta.number.match(/(\d+)\s*$/);
+        const seq = m ? Number(m[1]) : 0;
+        try {
+          const prev = Number(window.localStorage.getItem(seqKey)) || 0;
+          if (seq > prev) window.localStorage.setItem(seqKey, String(seq));
+        } catch {
+          /* ignore */
+        }
+      }
     };
     const after = () => {
       document.title = original;
@@ -121,6 +167,7 @@ export default function InvoiceGenerator() {
       window.removeEventListener("afterprint", after);
       document.title = original;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inv.meta.number, inv.buyer.name]);
 
   const totals = useMemo(() => computeTotals(inv), [inv]);
@@ -188,6 +235,27 @@ export default function InvoiceGenerator() {
       items: p.items.map((it) => (it.id === id ? { ...it, [field]: value } : it)),
     }));
 
+  /** Fills a line from a service: description, SAC, price and GST rate.
+      Quantity and discount already entered are kept. */
+  const applyService = (id: string, name: string) => {
+    const s = findService(services, name);
+    if (!s) return;
+    setInv((p) => ({
+      ...p,
+      items: p.items.map((it) =>
+        it.id === id
+          ? {
+              ...it,
+              ...itemFromService(s),
+              qty: it.qty || 1,
+              discountValue: it.discountValue,
+              discountType: it.discountType,
+            }
+          : it,
+      ),
+    }));
+  };
+
   const addItem = () =>
     setInv((p) => ({
       ...p,
@@ -202,7 +270,7 @@ export default function InvoiceGenerator() {
           rate: 0,
           discountValue: 0,
           discountType: "percent" as DiscountType,
-          gstRate: p.items[p.items.length - 1]?.gstRate ?? 18,
+          gstRate: p.items[p.items.length - 1]?.gstRate ?? (services[0]?.gstRate ?? 18),
         },
       ],
     }));
@@ -376,7 +444,7 @@ export default function InvoiceGenerator() {
         show,
       } = inv;
       window.localStorage.setItem(
-        STORAGE_KEY,
+        storageKey,
         JSON.stringify({
           seller,
           bank,
@@ -401,7 +469,7 @@ export default function InvoiceGenerator() {
 
   const clearProfile = () => {
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(storageKey);
       flash("Saved profile cleared.");
     } catch {
       /* ignore */
@@ -409,12 +477,14 @@ export default function InvoiceGenerator() {
   };
 
   const resetAll = () => {
-    setInv(defaultInvoice());
+    const fresh = presetInvoice(preset);
+    if (numbering) fresh.meta.number = nextInvoiceNumber();
+    setInv(fresh);
     flash("Started a fresh invoice.");
   };
 
   const loadSample = () => {
-    const base = defaultInvoice();
+    const base = presetInvoice();
     setInv({
       ...base,
       seller: {
@@ -1082,14 +1152,41 @@ export default function InvoiceGenerator() {
                     </div>
                   </div>
 
+                  {services.length > 0 && (
+                    <Field label="Service (fills SAC, price & GST)">
+                      <select
+                        className="ig-select"
+                        value={findService(services, item.description)?.name ?? ""}
+                        onChange={(e) => applyService(item.id, e.target.value)}
+                      >
+                        <option value="">— Custom / not in list —</option>
+                        {[...new Set(services.map((s) => s.category))].map((cat) => (
+                          <optgroup key={cat} label={cat}>
+                            {services
+                              .filter((s) => s.category === cat)
+                              .map((s) => (
+                                <option key={s.name} value={s.name}>
+                                  {s.name} · ₹{fmt(s.rate)} · GST {s.gstRate}%
+                                </option>
+                              ))}
+                          </optgroup>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
+
                   <Field label="Description">
                     <input
                       className="ig-input"
                       value={item.description}
                       placeholder="Goods or service description"
-                      onChange={(e) =>
-                        setItem(item.id, "description", e.target.value)
-                      }
+                      list={services.length > 0 ? "ig-service-list" : undefined}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setItem(item.id, "description", v);
+                        // Typing or picking a known service applies its tax.
+                        if (findService(services, v)) applyService(item.id, v);
+                      }}
                     />
                   </Field>
 
@@ -1102,14 +1199,13 @@ export default function InvoiceGenerator() {
                       />
                     </Field>
                     <Field label="Qty">
-                      <input
+                      <NumberInput
                         className="ig-input"
-                        type="number"
                         min={0}
                         step="any"
                         value={item.qty}
-                        onChange={(e) =>
-                          setItem(item.id, "qty", Number(e.target.value))
+                        onValue={(n) =>
+                          setItem(item.id, "qty", n)
                         }
                       />
                     </Field>
@@ -1130,26 +1226,24 @@ export default function InvoiceGenerator() {
 
                   <div className="ig-grid ig-grid-3">
                     <Field label="Rate (₹)">
-                      <input
+                      <NumberInput
                         className="ig-input"
-                        type="number"
                         min={0}
                         step="any"
                         value={item.rate}
-                        onChange={(e) =>
-                          setItem(item.id, "rate", Number(e.target.value))
+                        onValue={(n) =>
+                          setItem(item.id, "rate", n)
                         }
                       />
                     </Field>
                     <Field label="Discount">
-                      <input
+                      <NumberInput
                         className="ig-input"
-                        type="number"
                         min={0}
                         step="any"
                         value={item.discountValue}
-                        onChange={(e) =>
-                          setItem(item.id, "discountValue", Number(e.target.value))
+                        onValue={(n) =>
+                          setItem(item.id, "discountValue", n)
                         }
                       />
                     </Field>
@@ -1193,6 +1287,26 @@ export default function InvoiceGenerator() {
               );
             })}
 
+            <label className="ig-check">
+              <input
+                type="checkbox"
+                checked={inv.taxInclusive}
+                onChange={(e) =>
+                  setInv((p) => ({ ...p, taxInclusive: e.target.checked }))
+                }
+              />
+              Prices already include GST (tax is taken out of the price, not
+              added on top)
+            </label>
+
+            {services.length > 0 && (
+              <datalist id="ig-service-list">
+                {services.map((s) => (
+                  <option key={s.name} value={s.name} />
+                ))}
+              </datalist>
+            )}
+
             <button type="button" className="ig-btn" onClick={addItem}>
               + Add line item
             </button>
@@ -1226,13 +1340,12 @@ export default function InvoiceGenerator() {
                 </Field>
                 <div className="ig-grid ig-grid-2">
                   <Field label="Amount (₹)">
-                    <input
+                    <NumberInput
                       className="ig-input"
-                      type="number"
                       step="any"
                       value={c.amount}
-                      onChange={(e) =>
-                        setCharge(c.id, "amount", Number(e.target.value))
+                      onValue={(n) =>
+                        setCharge(c.id, "amount", n)
                       }
                     />
                   </Field>
@@ -1281,18 +1394,16 @@ export default function InvoiceGenerator() {
 
             <div className="ig-grid ig-grid-2">
               <Field label="Invoice-level discount">
-                <input
+                <NumberInput
                   className="ig-input"
-                  type="number"
                   min={0}
                   step="any"
                   value={inv.globalDiscountValue}
-                  onChange={(e) =>
+                  onValue={(n) =>
                     setInv((p) => ({
                       ...p,
-                      globalDiscountValue: Number(e.target.value),
-                    }))
-                  }
+                      globalDiscountValue: n,
+                    }))}
                 />
               </Field>
               <Field label="Type">

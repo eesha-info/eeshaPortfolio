@@ -96,6 +96,9 @@ export type InvoiceState = {
   globalDiscountType: DiscountType;
   globalDiscountValue: number;
   applyRoundOff: boolean;
+  /** Prices typed already include GST: the tax is carved out of them
+      rather than added on top, so the price is what the customer pays. */
+  taxInclusive: boolean;
   bank: BankDetails;
   terms: string;
   notes: string;
@@ -136,6 +139,7 @@ export type Totals = {
   grandTotal: number;
   totalQty: number;
   isIntraState: boolean;
+  taxInclusive: boolean;
   /** Plain-language reason for the CGST+SGST vs IGST decision. */
   taxNote: string;
   /** False when the split was assumed rather than derived from both states. */

@@ -570,7 +570,10 @@ export default function InvoicePreview({
                 {V("totalsBreakdown") ? (
                   <>
                     <tr>
-                      <td>{E("totalGross")}</td>
+                      <td>
+                        {E("totalGross")}
+                        {totals.taxInclusive ? " (incl. GST)" : ""}
+                      </td>
                       <td>
                         {sym} {fmt(totals.grossTotal)}
                       </td>
