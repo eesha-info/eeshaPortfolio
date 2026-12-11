@@ -1041,13 +1041,13 @@ export function dateCode(iso: string): string {
   return (iso || todayISO()).replace(/-/g, "").slice(0, 8);
 }
 
-/** PREFIX/YYYYMMDD/NNN — e.g. WS/20261211/001 for the first invoice of the day. */
+/** PREFIX/YYYYMMDD/SERIAL — e.g. WS/20261211/1001. */
 export function datedInvoiceNumber(
   sellerName: string,
   iso: string,
   seq: number,
 ): string {
-  return `${namePrefix(sellerName)}/${dateCode(iso)}/${String(seq).padStart(3, "0")}`;
+  return `${namePrefix(sellerName)}/${dateCode(iso)}/${seq}`;
 }
 
 export function findService(

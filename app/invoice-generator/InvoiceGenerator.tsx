@@ -29,7 +29,6 @@ import {
   computeTotals,
   PRESET_AUTO_NUMBER,
   datedInvoiceNumber,
-  dateCode,
   PRESET_SERVICES,
   findService,
   itemFromService,
@@ -50,6 +49,8 @@ import type { InvoicePresetKey } from "./utils";
 import "./invoice.css";
 
 const STORAGE_KEY = "mdeesha.invoice-generator.v1";
+/** First automatic invoice serial: four digits, never a leading zero. */
+const FIRST_SERIAL = 1001;
 /** Source files bigger than this are rejected; anything smaller is
     automatically downscaled, so ordinary logo files just work. */
 const MAX_SOURCE_BYTES = 12_000_000;
@@ -108,42 +109,43 @@ export default function InvoiceGenerator({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ── Automatic invoice numbers: PREFIX/YYYYMMDD/NNN ──
-     Prefix from the business name, then the invoice date, then a count
-     that restarts each day. The count lives in this browser: every time
-     the page is opened or refreshed (or Reset) it takes the next number,
-     and a number typed by hand and downloaded moves the count past it. */
-  const seqKey = (iso: string) => `${storageKey}.seq.${dateCode(iso)}`;
-  function lastSeqFor(iso: string): number {
+  /* ── Automatic invoice numbers: PREFIX/YYYYMMDD/NNNN ──
+     Prefix from the business name, then the invoice date, then a running
+     count that starts at 1001 and carries on across days, so it never has
+     a leading zero. The count lives in this browser: every time the page
+     is opened or refreshed (or Reset) it takes the next number, and a
+     number typed by hand and downloaded moves the count past it. */
+  const seqKey = `${storageKey}.serial`;
+  function lastSeq(): number {
     try {
-      const v = Number(window.localStorage.getItem(seqKey(iso)));
-      return Number.isFinite(v) && v > 0 ? v : 0;
+      const v = Number(window.localStorage.getItem(seqKey));
+      return Number.isFinite(v) && v >= FIRST_SERIAL ? v : FIRST_SERIAL - 1;
     } catch {
-      return 0;
+      return FIRST_SERIAL - 1;
     }
   }
-  /** The number taken when the page opened, kept while its date and
-      business name are unchanged. */
-  const reserved = useRef<{ key: string; number: string } | null>(null);
-  const reserveKey = (p: InvoiceState) => `${p.seller.name}|${p.meta.date}`;
+  /** The serial taken when the page opened. */
+  const reserved = useRef<number | null>(null);
 
-  /** Takes the next number for the invoice date and records it as used. */
+  /** Takes the next serial, records it as used and returns the number. */
   function reserveNumber(p: InvoiceState): string {
-    const seq = lastSeqFor(p.meta.date) + 1;
-    const number = datedInvoiceNumber(p.seller.name, p.meta.date, seq);
+    const seq = lastSeq() + 1;
     try {
-      window.localStorage.setItem(seqKey(p.meta.date), String(seq));
+      window.localStorage.setItem(seqKey, String(seq));
     } catch {
       /* storage unavailable — the number still shows */
     }
-    reserved.current = { key: reserveKey(p), number };
-    return number;
+    reserved.current = seq;
+    return datedInvoiceNumber(p.seller.name, p.meta.date, seq);
   }
 
-  /** Preview of the number for another date or name, without using it up. */
+  /** Same serial, current business name and date. */
   function nextNumber(p: InvoiceState): string {
-    if (reserved.current?.key === reserveKey(p)) return reserved.current.number;
-    return datedInvoiceNumber(p.seller.name, p.meta.date, lastSeqFor(p.meta.date) + 1);
+    return datedInvoiceNumber(
+      p.seller.name,
+      p.meta.date,
+      reserved.current ?? lastSeq() + 1,
+    );
   }
 
   // Take a number on open, and follow the business name or date while the
@@ -180,12 +182,11 @@ export default function InvoiceGenerator({
       document.title = `Tax-Invoice-${n}${who}`;
       // Remember the printed number so the next invoice continues from it.
       if (autoNumber) {
-        const m = inv.meta.number.match(/\/(\d{8})\/(\d+)\s*$/);
+        const m = inv.meta.number.match(/\/(\d+)\s*$/);
         if (m) {
-          const key = `${storageKey}.seq.${m[1]}`;
           try {
-            const prev = Number(window.localStorage.getItem(key)) || 0;
-            if (Number(m[2]) > prev) window.localStorage.setItem(key, m[2]);
+            const prev = Number(window.localStorage.getItem(seqKey)) || 0;
+            if (Number(m[1]) > prev) window.localStorage.setItem(seqKey, m[1]);
           } catch {
             /* ignore */
           }
