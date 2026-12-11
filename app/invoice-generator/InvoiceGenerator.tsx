@@ -27,7 +27,9 @@ import {
   UOM_LIST,
   VISIBILITY_GROUPS,
   computeTotals,
-  PRESET_NUMBERING,
+  PRESET_AUTO_NUMBER,
+  datedInvoiceNumber,
+  dateCode,
   PRESET_SERVICES,
   findService,
   itemFromService,
@@ -69,8 +71,9 @@ export default function InvoiceGenerator({
 }: { preset?: InvoicePresetKey } = {}) {
   const storageKey = preset ? `${STORAGE_KEY}.${preset}` : STORAGE_KEY;
   const services = preset ? PRESET_SERVICES[preset] : [];
-  const numbering = preset ? PRESET_NUMBERING[preset] : undefined;
-  const seqKey = `${storageKey}.lastSeq`;
+  const autoNumber = preset ? PRESET_AUTO_NUMBER[preset] : false;
+  /** False once the invoice number is typed by hand, so it is never replaced. */
+  const numberIsAuto = useRef(true);
   const [inv, setInv] = useState<InvoiceState>(() => presetInvoice(preset));
   const [open, setOpen] = useState<Record<SectionKey, boolean>>({
     seller: true,
@@ -101,31 +104,38 @@ export default function InvoiceGenerator({
     } catch {
       /* storage unavailable — carry on with defaults */
     }
-    if (numbering) {
-      const number = nextInvoiceNumber();
-      setInv((prev) =>
-        prev.meta.number ? prev : { ...prev, meta: { ...prev.meta, number } },
-      );
-    }
     setRestored(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ── Sequential invoice numbers: PREFIX/YYYY/NNNNN ── */
-  function lastSeq(): number {
-    if (!numbering) return 0;
+  /* ── Automatic invoice numbers: PREFIX/YYYYMMDD/NNN ──
+     Prefix from the business name, then the invoice date, then a count
+     that restarts each day. The count lives in this browser and moves on
+     when an invoice is downloaded, so the next one gets the next number. */
+  const seqKey = (iso: string) => `${storageKey}.seq.${dateCode(iso)}`;
+  function lastSeqFor(iso: string): number {
     try {
-      const v = Number(window.localStorage.getItem(seqKey));
-      return Number.isFinite(v) && v > 0 ? v : numbering.startAfter;
+      const v = Number(window.localStorage.getItem(seqKey(iso)));
+      return Number.isFinite(v) && v > 0 ? v : 0;
     } catch {
-      return numbering.startAfter;
+      return 0;
     }
   }
-  function nextInvoiceNumber(): string {
-    if (!numbering) return "";
-    const year = new Date().getFullYear();
-    return `${numbering.prefix}/${year}/${String(lastSeq() + 1).padStart(5, "0")}`;
+  function nextNumber(p: InvoiceState): string {
+    return datedInvoiceNumber(p.seller.name, p.meta.date, lastSeqFor(p.meta.date) + 1);
   }
+
+  // Fill on open, and follow the business name or date while the number
+  // is still the generated one.
+  useEffect(() => {
+    if (!autoNumber || !restored) return;
+    setInv((p) => {
+      if (!numberIsAuto.current) return p;
+      const number = nextNumber(p);
+      return number === p.meta.number ? p : { ...p, meta: { ...p.meta, number } };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoNumber, restored, inv.seller.name, inv.meta.date]);
 
   const flash = useCallback((msg: string, error = false) => {
     setToast({ msg, error });
@@ -146,14 +156,16 @@ export default function InvoiceGenerator({
         : "";
       document.title = `Tax-Invoice-${n}${who}`;
       // Remember the printed number so the next invoice continues from it.
-      if (numbering) {
-        const m = inv.meta.number.match(/(\d+)\s*$/);
-        const seq = m ? Number(m[1]) : 0;
-        try {
-          const prev = Number(window.localStorage.getItem(seqKey)) || 0;
-          if (seq > prev) window.localStorage.setItem(seqKey, String(seq));
-        } catch {
-          /* ignore */
+      if (autoNumber) {
+        const m = inv.meta.number.match(/\/(\d{8})\/(\d+)\s*$/);
+        if (m) {
+          const key = `${storageKey}.seq.${m[1]}`;
+          try {
+            const prev = Number(window.localStorage.getItem(key)) || 0;
+            if (Number(m[2]) > prev) window.localStorage.setItem(key, m[2]);
+          } catch {
+            /* ignore */
+          }
         }
       }
     };
@@ -478,7 +490,10 @@ export default function InvoiceGenerator({
 
   const resetAll = () => {
     const fresh = presetInvoice(preset);
-    if (numbering) fresh.meta.number = nextInvoiceNumber();
+    if (autoNumber) {
+      fresh.meta.number = nextNumber(fresh);
+      numberIsAuto.current = true;
+    }
     setInv(fresh);
     flash("Started a fresh invoice.");
   };
@@ -1009,7 +1024,10 @@ export default function InvoiceGenerator({
                   className="ig-input"
                   value={inv.meta.number}
                   placeholder="NCL/25-26/0042"
-                  onChange={(e) => setMeta("number", e.target.value)}
+                  onChange={(e) => {
+                    numberIsAuto.current = false;
+                    setMeta("number", e.target.value);
+                  }}
                 />
               </Field>
               <Field label="Invoice date">

@@ -1016,11 +1016,39 @@ export const PRESET_SERVICES: Record<InvoicePresetKey, ServicePreset[]> = {
   spa: SPA_SERVICES,
 };
 
-/** Invoice-number prefix per preset; the number continues from the last one
-    printed in this browser (WL/2026/03375 after WL/2026/03374). */
-export const PRESET_NUMBERING: Record<InvoicePresetKey, { prefix: string; startAfter: number }> = {
-  spa: { prefix: "WL", startAfter: 3374 },
+/** Presets whose invoice numbers are generated automatically. */
+export const PRESET_AUTO_NUMBER: Record<InvoicePresetKey, boolean> = {
+  spa: true,
 };
+
+const PREFIX_SKIP = new Set(["THE", "A", "AN", "AND", "OF", "&"]);
+
+/** Short code from the business name: initials of its words, ignoring
+    "The", "and", "of" and numbers. "THE 2020 WELLNESS SPA" → "WS". */
+export function namePrefix(name: string): string {
+  const code = name
+    .toUpperCase()
+    .split(/[^A-Z0-9&]+/)
+    .filter((w) => w && !PREFIX_SKIP.has(w) && !/^\d+$/.test(w))
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 4);
+  return code || "INV";
+}
+
+/** "2026-12-11" → "20261211". */
+export function dateCode(iso: string): string {
+  return (iso || todayISO()).replace(/-/g, "").slice(0, 8);
+}
+
+/** PREFIX/YYYYMMDD/NNN — e.g. WS/20261211/001 for the first invoice of the day. */
+export function datedInvoiceNumber(
+  sellerName: string,
+  iso: string,
+  seq: number,
+): string {
+  return `${namePrefix(sellerName)}/${dateCode(iso)}/${String(seq).padStart(3, "0")}`;
+}
 
 export function findService(
   services: ServicePreset[],
