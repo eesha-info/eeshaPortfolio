@@ -110,8 +110,9 @@ export default function InvoiceGenerator({
 
   /* ── Automatic invoice numbers: PREFIX/YYYYMMDD/NNN ──
      Prefix from the business name, then the invoice date, then a count
-     that restarts each day. The count lives in this browser and moves on
-     when an invoice is downloaded, so the next one gets the next number. */
+     that restarts each day. The count lives in this browser: every time
+     the page is opened or refreshed (or Reset) it takes the next number,
+     and a number typed by hand and downloaded moves the count past it. */
   const seqKey = (iso: string) => `${storageKey}.seq.${dateCode(iso)}`;
   function lastSeqFor(iso: string): number {
     try {
@@ -121,14 +122,36 @@ export default function InvoiceGenerator({
       return 0;
     }
   }
+  /** The number taken when the page opened, kept while its date and
+      business name are unchanged. */
+  const reserved = useRef<{ key: string; number: string } | null>(null);
+  const reserveKey = (p: InvoiceState) => `${p.seller.name}|${p.meta.date}`;
+
+  /** Takes the next number for the invoice date and records it as used. */
+  function reserveNumber(p: InvoiceState): string {
+    const seq = lastSeqFor(p.meta.date) + 1;
+    const number = datedInvoiceNumber(p.seller.name, p.meta.date, seq);
+    try {
+      window.localStorage.setItem(seqKey(p.meta.date), String(seq));
+    } catch {
+      /* storage unavailable — the number still shows */
+    }
+    reserved.current = { key: reserveKey(p), number };
+    return number;
+  }
+
+  /** Preview of the number for another date or name, without using it up. */
   function nextNumber(p: InvoiceState): string {
+    if (reserved.current?.key === reserveKey(p)) return reserved.current.number;
     return datedInvoiceNumber(p.seller.name, p.meta.date, lastSeqFor(p.meta.date) + 1);
   }
 
-  // Fill on open, and follow the business name or date while the number
-  // is still the generated one.
+  // Take a number on open, and follow the business name or date while the
+  // number is still the generated one.
   useEffect(() => {
     if (!autoNumber || !restored) return;
+    // The ref survives React's dev double-run, so one open = one number.
+    if (!reserved.current) reserveNumber(inv);
     setInv((p) => {
       if (!numberIsAuto.current) return p;
       const number = nextNumber(p);
@@ -491,7 +514,7 @@ export default function InvoiceGenerator({
   const resetAll = () => {
     const fresh = presetInvoice(preset);
     if (autoNumber) {
-      fresh.meta.number = nextNumber(fresh);
+      fresh.meta.number = reserveNumber(fresh);
       numberIsAuto.current = true;
     }
     setInv(fresh);
