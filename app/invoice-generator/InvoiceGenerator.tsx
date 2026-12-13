@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import InvoicePreview from "./InvoicePreview";
+import HalfInvoice from "./HalfInvoice";
 import NumberInput from "./NumberInput";
 import type {
   DiscountType,
@@ -67,9 +68,14 @@ type SectionKey =
   | "labels"
   | "visibility";
 
+/** "a4" — the full-page editable layout; "half" — half-A4 classic layout. */
+export type InvoiceTemplate = "a4" | "half";
+
 export default function InvoiceGenerator({
   preset,
-}: { preset?: InvoicePresetKey } = {}) {
+  template = "a4",
+}: { preset?: InvoicePresetKey; template?: InvoiceTemplate } = {}) {
+  const half = template === "half";
   const storageKey = preset ? `${STORAGE_KEY}.${preset}` : STORAGE_KEY;
   const services = preset ? PRESET_SERVICES[preset] : [];
   const autoNumber = preset ? PRESET_AUTO_NUMBER[preset] : false;
@@ -1766,6 +1772,9 @@ export default function InvoiceGenerator({
             </button>
           </Section>
 
+          {/* Headings and show/hide only apply to the A4 layout. */}
+          {!half && (
+            <>
           {/* Labels */}
           <Section
             label="8 · Labels & headings"
@@ -1888,13 +1897,24 @@ export default function InvoiceGenerator({
               </div>
             ))}
           </Section>
+            </>
+          )}
 
           <div className="ig-note">
             Everything stays on this device — nothing is uploaded to a server.
             &quot;Download PDF&quot; opens your browser&apos;s print dialog;
-            choose <b>Save as PDF</b>, paper size <b>A4</b>, margins{" "}
-            <b>Default</b>, and turn on <b>Background graphics</b> for the
-            shaded header rows.
+            choose <b>Save as PDF</b>
+            {half ? (
+              <>
+                {" "}— the page is set to <b>half A4</b> (210 × 148 mm)
+                automatically.
+              </>
+            ) : (
+              <>
+                , paper size <b>A4</b>, margins <b>Default</b>, and turn on{" "}
+                <b>Background graphics</b> for the shaded header rows.
+              </>
+            )}
           </div>
         </div>
 
@@ -1902,7 +1922,9 @@ export default function InvoiceGenerator({
         <div className="ig-preview-pane">
           <div className="ig-preview-bar ig-no-print">
             <span className="ig-preview-label">
-              Live preview · A4 · click any heading to rename it
+              {half
+                ? "Live preview · half A4 (210 × 148 mm)"
+                : "Live preview · A4 · click any heading to rename it"}
             </span>
             <span
               className={`ig-badge ${
@@ -1945,12 +1967,16 @@ export default function InvoiceGenerator({
               className="ig-zoom"
               style={{ "--ig-zoom": zoom } as React.CSSProperties}
             >
-              <InvoicePreview
-                inv={inv}
-                totals={totals}
-                onLabelChange={setLabel}
-                onTextChange={setText}
-              />
+              {half ? (
+                <HalfInvoice inv={inv} totals={totals} />
+              ) : (
+                <InvoicePreview
+                  inv={inv}
+                  totals={totals}
+                  onLabelChange={setLabel}
+                  onTextChange={setText}
+                />
+              )}
             </div>
           </div>
 
