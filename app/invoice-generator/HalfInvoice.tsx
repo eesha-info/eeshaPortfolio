@@ -4,7 +4,6 @@ import type { InvoiceState, Totals } from "./types";
 import {
   amountInWords,
   fmt,
-  paymentModeText,
   resolveStateCode,
   stateName,
 } from "./utils";
@@ -60,7 +59,6 @@ export default function HalfInvoice({ inv, totals }: Props) {
     .join("\n");
   const buyerContact = [buyer.phone, buyer.email].filter(Boolean).join(" | ");
 
-  const mode = paymentModeText(inv.bank).toUpperCase();
   const totalGross = totals.itemRows.reduce((s, r) => s + r.gross, 0);
   const hasDisc = totals.itemRows.some((r) => r.lineDiscount > 0);
   const filler = Math.max(0, ITEM_ROWS - totals.itemRows.length);
@@ -91,7 +89,7 @@ export default function HalfInvoice({ inv, totals }: Props) {
         <div className="hv-place">{sellerPlace}</div>
 
         {/* ── Invoice no. / date ── */}
-        <div className="hv-row2">
+        <div className="hv-row2 hv-full">
           <div className="hv-cell">
             <span>
               Invoice No.:<b>{meta.number || "—"}</b>
@@ -100,11 +98,10 @@ export default function HalfInvoice({ inv, totals }: Props) {
               Dated :<b>{slashDate(meta.date)}</b>
             </span>
           </div>
-          <div className="hv-cell" />
         </div>
 
-        {/* ── Receiver / tax status ── */}
-        <div className="hv-row2 hv-party">
+        {/* ── Receiver ── */}
+        <div className="hv-row2 hv-full hv-party">
           <div className="hv-cell">
             <div className="hv-party-title">Detail of Receiver (Billed To)</div>
             <div className="hv-party-name">{buyer.name || "—"}</div>
@@ -127,26 +124,16 @@ export default function HalfInvoice({ inv, totals }: Props) {
               ) : null}
             </div>
           </div>
-          <div className="hv-cell hv-status">
-            <div>
-              Tax is Payable On Reverse Charge :{meta.reverseCharge ? "YES" : "NO"}
-            </div>
-            {mode ? <div className="hv-mode">{mode}</div> : null}
-            {inv.taxInclusive ? (
-              <div className="hv-muted">Prices are inclusive of GST</div>
-            ) : null}
-          </div>
         </div>
 
         {/* ── Services ──
             A service invoice: no quantity, unit or unit rate — each line
-            is one service with its SAC code, GST rate and amount. */}
+            is one service with its GST rate and amount. */}
         <table className="hv-items">
           <colgroup>
             <col style={{ width: "6%" }} />
             <col />
-            <col style={{ width: "11%" }} />
-            <col style={{ width: "8%" }} />
+            <col style={{ width: "9%" }} />
             {hasDisc ? <col style={{ width: "10%" }} /> : null}
             <col style={{ width: "14%" }} />
             <col style={{ width: "14%" }} />
@@ -155,7 +142,6 @@ export default function HalfInvoice({ inv, totals }: Props) {
             <tr>
               <th>Sr</th>
               <th>{inv.labels.colDescription || "Description of Services"}</th>
-              <th>SAC Code</th>
               <th>GST%</th>
               {hasDisc ? <th>Discount</th> : null}
               <th>Amount</th>
@@ -167,7 +153,6 @@ export default function HalfInvoice({ inv, totals }: Props) {
               <tr key={r.key}>
                 <td className="c">{i + 1}</td>
                 <td className="b">{r.item.description || "—"}</td>
-                <td className="c">{r.item.hsn}</td>
                 <td className="n">{fixed2(r.gstRate)}</td>
                 {hasDisc ? (
                   <td className="n">{r.lineDiscount > 0 ? fmt(r.lineDiscount) : ""}</td>
@@ -181,7 +166,6 @@ export default function HalfInvoice({ inv, totals }: Props) {
                 <td />
                 <td />
                 <td />
-                <td />
                 {hasDisc ? <td /> : null}
                 <td />
                 <td />
@@ -190,7 +174,7 @@ export default function HalfInvoice({ inv, totals }: Props) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={hasDisc ? 5 : 4} className="b">
+              <td colSpan={hasDisc ? 4 : 3} className="b">
                 TOTAL :
               </td>
               <td className="n b">{fmt(totalGross - totals.lineDiscountTotal)}</td>
@@ -320,8 +304,8 @@ export default function HalfInvoice({ inv, totals }: Props) {
           </div>
         </div>
 
-        {/* ── Terms / signatures ── */}
-        <div className="hv-row2 hv-sign">
+        {/* ── Terms ── */}
+        <div className="hv-row2 hv-full hv-sign">
           <div className="hv-cell hv-terms">
             {inv.terms ? (
               <>
@@ -329,16 +313,11 @@ export default function HalfInvoice({ inv, totals }: Props) {
                 <div className="hv-pre">{inv.terms}</div>
               </>
             ) : null}
-            <div className="hv-cust-sign">Customer&apos;s Signature</div>
           </div>
-          <div className="hv-cell hv-auth">
-            <div className="hv-for">For {seller.name || "Your Business"}</div>
-            {inv.signature ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={inv.signature} alt="Signature" className="hv-sig-img" />
-            ) : null}
-            <div>Auth.Signatory</div>
-          </div>
+        </div>
+        <div className="hv-generated">
+          This is a computer-generated invoice sent by email and does not
+          require a physical signature.
         </div>
       </div>
     </div>

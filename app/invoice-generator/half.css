@@ -289,3 +289,15 @@
     font-size: 7.6pt;
   }
 }
+
+/* Single full-width ruled row (invoice no., receiver, terms). */
+.hv-row2.hv-full {
+  grid-template-columns: 1fr;
+}
+.hv-generated {
+  border-top: 1px solid #000;
+  text-align: center;
+  font-size: 6.8pt;
+  font-style: italic;
+  padding: 1mm 2mm;
+}
