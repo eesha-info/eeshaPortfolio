@@ -1067,3 +1067,8 @@ textarea.inv-edit-input {
     display: table-header-group;
   }
 }
+
+/* Date boxes open their calendar on click, so show a pointer. */
+.ig-input[type="date"] {
+  cursor: pointer;
+}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "../invoice.css";
 import "./mdi.css";
-import { amountInWords, fmt, fmtDate, r2, todayISO, uid, addDays } from "../utils";
+import { amountInWords, fmt, fmtDate, r2, todayISO, uid, addDays, openDatePicker } from "../utils";
 
 /* ─────────────────────────────────────────────
    Modern Delhi Infotech — student fee invoice
@@ -583,7 +583,7 @@ export default function MdiInvoice() {
               </Field>
             </div>
             <Field label="Admission date">
-              <input type="date" className="ig-input" value={s.student.admissionDate}
+              <input type="date" onClick={openDatePicker} className="ig-input" value={s.student.admissionDate}
                 onChange={(e) => setStudent("admissionDate", e.target.value)} />
             </Field>
           </Section>
@@ -713,7 +713,7 @@ export default function MdiInvoice() {
                       onChange={(e) => updateInstallment(i.id, { amount: num(e.target.value) })} />
                   </Field>
                   <Field label={i.status === "Paid" ? "Paid on" : "Due on"}>
-                    <input type="date" className="ig-input" value={i.date}
+                    <input type="date" onClick={openDatePicker} className="ig-input" value={i.date}
                       onChange={(e) => updateInstallment(i.id, { date: e.target.value })} />
                   </Field>
                   <Field label="Mode">
@@ -781,7 +781,7 @@ export default function MdiInvoice() {
                   onChange={(e) => setMeta("number", e.target.value)} />
               </Field>
               <Field label="Invoice date">
-                <input type="date" className="ig-input" value={s.meta.date}
+                <input type="date" onClick={openDatePicker} className="ig-input" value={s.meta.date}
                   onChange={(e) => setMeta("date", e.target.value)} />
               </Field>
             </div>

@@ -1153,3 +1153,13 @@ export function spaInvoice(): InvoiceState {
 export function presetInvoice(preset?: InvoicePresetKey): InvoiceState {
   return preset === "spa" ? spaInvoice() : defaultInvoice();
 }
+
+/** Opens the browser's calendar when anywhere in a date box is clicked,
+    not only the small calendar icon. */
+export function openDatePicker(e: { currentTarget: HTMLInputElement }): void {
+  try {
+    e.currentTarget.showPicker?.();
+  } catch {
+    /* not allowed here (e.g. inside a cross-origin frame) — typing still works */
+  }
+}

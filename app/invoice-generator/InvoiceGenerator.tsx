@@ -45,6 +45,7 @@ import {
   addDays,
   todayISO,
   uid,
+  openDatePicker,
 } from "./utils";
 import type { InvoicePresetKey } from "./utils";
 import "./invoice.css";
@@ -1063,6 +1064,7 @@ export default function InvoiceGenerator({
               <Field label="Invoice date">
                 <input
                   type="date"
+                  onClick={openDatePicker}
                   className="ig-input"
                   value={inv.meta.date}
                   onChange={(e) => setMeta("date", e.target.value)}
@@ -1074,6 +1076,7 @@ export default function InvoiceGenerator({
               <Field label="Due date">
                 <input
                   type="date"
+                  onClick={openDatePicker}
                   className="ig-input"
                   value={inv.meta.dueDate}
                   onChange={(e) => setMeta("dueDate", e.target.value)}
@@ -1146,6 +1149,7 @@ export default function InvoiceGenerator({
               <Field label="P.O. date">
                 <input
                   type="date"
+                  onClick={openDatePicker}
                   className="ig-input"
                   value={inv.meta.poDate}
                   onChange={(e) => setMeta("poDate", e.target.value)}
@@ -1716,6 +1720,7 @@ export default function InvoiceGenerator({
               <Field label="Acknowledgement date">
                 <input
                   type="date"
+                  onClick={openDatePicker}
                   className="ig-input"
                   value={inv.meta.ackDate}
                   onChange={(e) => setMeta("ackDate", e.target.value)}
