@@ -4,8 +4,6 @@ import type { InvoiceState, Totals } from "./types";
 import {
   amountInWords,
   fmt,
-  resolveStateCode,
-  stateName,
 } from "./utils";
 import "./half.css";
 
@@ -37,11 +35,6 @@ export default function HalfInvoice({ inv, totals }: Props) {
   const { seller, buyer, meta } = inv;
   const intra = totals.isIntraState;
 
-  const buyerState = (buyer.state ?? "").trim();
-  const buyerCode = resolveStateCode(buyerState);
-  const posRaw = (meta.placeOfSupply || buyerState || seller.state || "").trim();
-  const posCode = resolveStateCode(posRaw);
-  const pos = posCode ? `${posCode}-${stateName(posCode)}` : posRaw;
 
   const sellerPlace = [
     seller.address,
@@ -106,23 +99,12 @@ export default function HalfInvoice({ inv, totals }: Props) {
             <div className="hv-party-title">Detail of Receiver (Billed To)</div>
             <div className="hv-party-name">{buyer.name || "—"}</div>
             {buyerAddress ? <div className="hv-pre">{buyerAddress}</div> : null}
-            <div className="hv-inline">
-              {buyerState ? <span>State : {buyerState}</span> : null}
-              {buyerCode ? <span>State Code {buyerCode}</span> : null}
-            </div>
             {buyerContact ? <div>{buyerContact}</div> : null}
-            <div className="hv-inline">
-              {buyer.gstin ? (
-                <span>
-                  <b>GSTIN : {buyer.gstin.toUpperCase()}</b>
-                </span>
-              ) : null}
-              {pos ? (
-                <span>
-                  <b>P.O.S. {pos}</b>
-                </span>
-              ) : null}
-            </div>
+            {buyer.gstin ? (
+              <div>
+                <b>GSTIN : {buyer.gstin.toUpperCase()}</b>
+              </div>
+            ) : null}
           </div>
         </div>
 
