@@ -168,8 +168,7 @@
   padding-top: 0.8mm;
   padding-bottom: 0.8mm;
 }
-.hv-items tfoot td:nth-last-child(-n + 2),
-.hv-items tfoot td:nth-child(3) {
+.hv-items tfoot td:nth-last-child(-n + 2) {
   border-left: 1px solid #000;
 }
 .hv-items .c {

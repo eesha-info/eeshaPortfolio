@@ -62,7 +62,6 @@ export default function HalfInvoice({ inv, totals }: Props) {
 
   const mode = paymentModeText(inv.bank).toUpperCase();
   const totalGross = totals.itemRows.reduce((s, r) => s + r.gross, 0);
-  const totalQty = totals.totalQty;
   const hasDisc = totals.itemRows.some((r) => r.lineDiscount > 0);
   const filler = Math.max(0, ITEM_ROWS - totals.itemRows.length);
 
@@ -139,35 +138,27 @@ export default function HalfInvoice({ inv, totals }: Props) {
           </div>
         </div>
 
-        {/* ── Items ── */}
+        {/* ── Services ──
+            A service invoice: no quantity, unit or unit rate — each line
+            is one service with its SAC code, GST rate and amount. */}
         <table className="hv-items">
           <colgroup>
-            <col style={{ width: "5%" }} />
-            <col />
-            <col style={{ width: "9%" }} />
-            <col style={{ width: "7%" }} />
-            <col style={{ width: "7%" }} />
             <col style={{ width: "6%" }} />
-            <col style={{ width: "10%" }} />
-            {hasDisc ? <col style={{ width: "8%" }} /> : null}
-            <col style={{ width: "12%" }} />
-            <col style={{ width: "12%" }} />
+            <col />
+            <col style={{ width: "11%" }} />
+            <col style={{ width: "8%" }} />
+            {hasDisc ? <col style={{ width: "10%" }} /> : null}
+            <col style={{ width: "14%" }} />
+            <col style={{ width: "14%" }} />
           </colgroup>
           <thead>
             <tr>
               <th>Sr</th>
-              <th>{inv.labels.colDescription || "Description"}</th>
-              <th>
-                HSN/SAC
-                <br />
-                Code
-              </th>
+              <th>{inv.labels.colDescription || "Description of Services"}</th>
+              <th>SAC Code</th>
               <th>GST%</th>
-              <th>Qty.</th>
-              <th>UOM</th>
-              <th>Rate</th>
-              {hasDisc ? <th>Disc.</th> : null}
-              <th>Total Amount</th>
+              {hasDisc ? <th>Discount</th> : null}
+              <th>Amount</th>
               <th>Taxable Amt.</th>
             </tr>
           </thead>
@@ -178,11 +169,8 @@ export default function HalfInvoice({ inv, totals }: Props) {
                 <td className="b">{r.item.description || "—"}</td>
                 <td className="c">{r.item.hsn}</td>
                 <td className="n">{fixed2(r.gstRate)}</td>
-                <td className="n">{fixed2(Number(r.item.qty) || 0)}</td>
-                <td className="c">{r.item.uom}</td>
-                <td className="n">{fixed2(Number(r.item.rate) || 0)}</td>
                 {hasDisc ? (
-                  <td className="n">{r.lineDiscount > 0 ? fixed2(r.lineDiscount) : ""}</td>
+                  <td className="n">{r.lineDiscount > 0 ? fmt(r.lineDiscount) : ""}</td>
                 ) : null}
                 <td className="n">{fmt(r.gross - r.lineDiscount)}</td>
                 <td className="n">{fmt(r.taxable)}</td>
@@ -190,9 +178,6 @@ export default function HalfInvoice({ inv, totals }: Props) {
             ))}
             {filler > 0 ? (
               <tr className="hv-filler" style={{ height: `${filler * 5}mm` }}>
-                <td />
-                <td />
-                <td />
                 <td />
                 <td />
                 <td />
@@ -205,12 +190,9 @@ export default function HalfInvoice({ inv, totals }: Props) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={2} className="b">
+              <td colSpan={hasDisc ? 5 : 4} className="b">
                 TOTAL :
               </td>
-              <td colSpan={2} />
-              <td className="n b">{fixed2(totalQty)}</td>
-              <td colSpan={hasDisc ? 3 : 2} />
               <td className="n b">{fmt(totalGross - totals.lineDiscountTotal)}</td>
               <td className="n b">{fmt(totals.totalTaxable)}</td>
             </tr>
